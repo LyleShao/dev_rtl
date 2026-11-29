@@ -21,8 +21,6 @@ module regbus_sram_bridge #(
     output [DATA_WIDTH-1:0] s_sram_wdata,
     input  [DATA_WIDTH-1:0] s_sram_rdata
 );
-    localparam BUFFER_DEPTH = RD_LATENCY + 1;
-    localparam BUFFER_WIDTH = DATA_WIDTH;
 
     logic                  sram_wr_dly_en;
     logic                  sram_wr_dly_nxt;
@@ -48,9 +46,10 @@ module regbus_sram_bridge #(
 
     assign m_regbus_ack_rdata = sram_buffer_valid_o ? sram_buffer_data_o : s_sram_rdata; // First in First Out.
     assign m_regbus_ack_valid = sram_buffer_valid_o || sram_rvalid || sram_wr_dly;
-    assign m_regbus_req_ready = !sram_buffer_valid_o && // Read OP requires BUFFER empty to secure return data.
-                                !(m_regbus_req_write && sram_rvalid_path) && // Write OP requires no data on the path. Also ensure in-order RW.
-                                !(sram_wr_dly && !m_regbus_ack_ready); // Write OP requires upstream accept last write response.
+    assign m_regbus_req_ready = !sram_buffer_valid_o && // Read and Write OPs require BUFFER empty to secure return data.
+                                !(sram_wr_dly && !m_regbus_ack_ready) && // Read and Write OPs require upstream accept last write response.
+                                !(sram_rvalid && !m_regbus_ack_ready) && // Read OP requires BUFFER has enough seats for returing data.
+                                !(m_regbus_req_write && sram_rvalid_path); // Write OP requires no data on the path. Also ensure in-order RW.
 
     assign sram_wr_dly_nxt = s_sram_wr_en;
     assign sram_wr_dly_en = s_sram_wr_en || m_regbus_ack_ready;
@@ -82,8 +81,8 @@ module regbus_sram_bridge #(
     assign sram_buffer_ready_o = m_regbus_ack_ready; // Data from non-empty buffer is always at the head of respones. 
 
     sfifo #(
-        .WIDTH(BUFFER_WIDTH),
-        .DEPTH(BUFFER_DEPTH)
+        .WIDTH(DATA_WIDTH),
+        .DEPTH(RD_LATENCY)
     )
     u_rdata_buffer (
         .clk(clk),
